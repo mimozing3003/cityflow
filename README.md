@@ -1,6 +1,6 @@
 # CityFlow: TrajPilot Autonomous Trajectory Planning
 
-CityFlow TrajPilot is an end-to-end framework for evaluating vehicle trajectory prediction models and closed-loop autonomous driving policies within the CARLA simulator.
+Use the [2026 reproduction protocol](REPRODUCE_2026.md) for the audited experiment. The forecast runs alongside Traffic Manager. It does not drive the car. Earlier reports, notebooks, and benchmark scripts use other splits and feature definitions.
 
 ## Highlights
 - **CARLA Integration**: Automated scenario setup, vehicle spawning, and camera telemetry capture in CARLA 0.9.16.

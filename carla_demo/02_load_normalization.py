@@ -55,6 +55,8 @@ class TrajPilotNormalizer:
         self.mean = stats["train_mean"].to_numpy(dtype=np.float32)
         self.std = stats["train_std"].to_numpy(dtype=np.float32)
         
+        if not np.isfinite(self.mean).all() or not np.isfinite(self.std).all() or (self.std <= 0).any():
+            raise ValueError("Invalid training statistics")
         # Numerical guard: avoid divide-by-zero
         self.std = np.where(self.std > 1e-8, self.std, 1.0).astype(np.float32)
 

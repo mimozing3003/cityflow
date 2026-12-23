@@ -256,3 +256,38 @@ class CarlaFeatureEngine:
             pad = np.repeat(arr[:1], pad_len, axis=0)
             return np.vstack([pad, arr])
         return arr[-self.history_len:]
+
+    def model_history(self):
+        """Map X, minus map Y form a right-handed plane, without a UTM origin.
+        Recompute within each window to match training boundary masks.
+        """
+        if not self.is_history_ready():
+            raise ValueError("Incomplete observation window")
+        history = self.get_history_array().copy()
+        xy = np.array([(r["loc"].x, -r["loc"].y) for r in self.raw_history])
+        v = np.diff(xy, axis=0) / self.dt
+        speed = np.linalg.norm(v, axis=1)
+        heading = np.unwrap(np.arctan2(v[:, 1], v[:, 0]))
+        rate = np.diff(heading) / self.dt
+        good = speed[1:] > 1.0
+        history[:, :3] = np.nan
+        history[1:, :2] = v
+        history[1:, 2] = speed
+        history[:, 4:] = np.nan  # no validated radar or CAN context
+        history[6:, 4] = np.linalg.norm(v[5:] - v[:-5], axis=1) / (5*self.dt)
+        history[2:, 5] = np.where(good, rate, np.nan)
+        # |v cross a| / |v|^3, with backward acceleration.
+        cross = np.abs(v[1:, 0] * v[:-1, 1] - v[1:, 1] * v[:-1, 0])
+        history[2:, 6] = np.where(good, cross / (self.dt * np.maximum(speed[1:], 1.)**3), np.nan)
+        acc = np.linalg.norm(np.diff(v, axis=0), axis=1) / self.dt
+        history[3:, 7] = np.diff(acc) / self.dt
+        for i, meta in enumerate(self.last_metadata.values()):
+            meta.available = bool(np.isfinite(history[-1, i]))
+            if i >= 8:
+                meta.exact_or_approximate = "UNRESOLVED"
+                meta.missing_reason = "No verified sensor equivalent"
+            elif i != 3:
+                meta.source = "Map XY differences"
+                meta.method = "Backward differences in reflected map frame"
+                meta.exact_or_approximate = "APPROXIMATE"
+        return history
