@@ -1,0 +1,7 @@
+Method,Initial ADE,Initial FDE,New ADE,New FDE
+Full frozen,6.626,13.318,7.012,14.158
+Flag probe,4.659,9.751,4.973,10.477
+Frozen with hold,4.451,9.372,5.173,10.984
+Physical frozen,1.779,4.165,2.271,5.292
+CV,1.288,3.496,1.698,4.524
+Adapted GRU,0.811,2.217,1.107,3.041

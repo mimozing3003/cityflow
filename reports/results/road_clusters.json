@@ -1,0 +1,11 @@
+{
+  "estimate": -0.6987343446037244,
+  "ci_lower": -0.8007688053589802,
+  "ci_upper": -0.6053690071140494,
+  "n_observations": 547,
+  "n_clusters": 155,
+  "n_boot": 2000,
+  "confidence": 0.95,
+  "bootstrap_unit": "trajectory_id",
+  "cluster_weighting": "resample whole clusters; pool all windows in sampled clusters"
+}

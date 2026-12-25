@@ -1,0 +1,5 @@
+Partition,Sessions,Archived,Distinct,Repeated
+Training,9,"92,388","55,953","36,435"
+Validation,3,"20,020","14,738","5,282"
+Test,3,"23,982","16,444","7,538"
+Stress,1,"64,312","37,096","27,216"

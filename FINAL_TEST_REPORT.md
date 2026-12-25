@@ -1,0 +1,7 @@
+# Verification report
+
+* pytest passed 76 tests and 8 subtests. A SciPy precision warning occurs on near-identical paired values in test_cluster_statistics. The episode inference uses exact signs and a paired bootstrap.
+* I-24 counts, input inventory, learning history, raw checks and sessions matched byte for byte. Reading both compressed score tables gave maximum absolute numeric difference zero across 108,314 error rows and 160,620 refit rows. TGSIM windows, selection and source CSVs matched. Target, CV, ridge and bounded arrays had zero maximum difference.
+* The 547-window I-294 KCL minus CV mean was −0.699 m. The 155-track bootstrap interval was [−0.801, −0.605] m conditional on this recording.
+* Six new 450-tick scenes produced 2,700 synchronized camera reads and 2,346 complete forecasts per method. The prior eight supplied 3,128 forecasts. Recalculated CV and residual outputs matched stored prospective values within numerical tolerance. Physical-only predictions were retrospective. Replaying the six extra episodes gave 3.041 m versus 4.524 m for CV with adjusted p = 0.125. Artificial 5 cm noise gave 11.571 versus 5.893 m.
+* The 18-page PDF was visually inspected and text extracted. Rebuilding the compact source archive reproduced the same extracted text on all pages. DOCX structural checks covered seven tables, five equations and twelve images. Native Word rendering, human approval and conference-specific compliance remain open.
