@@ -1,0 +1,7 @@
+Predictor,Test ADE,Test FDE,Stress FDE
+Last-interval CV,0.420,1.047,1.665
+Frozen full,0.298,0.659,1.274
+Frozen physical,0.244,0.557,1.095
+Physical refit 42,0.319,0.690,1.211
+Physical refit 43,0.318,0.695,1.204
+Physical refit 44,0.285,0.639,1.274

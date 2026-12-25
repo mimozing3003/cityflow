@@ -1,0 +1,7 @@
+Model,I-294,I-90/I-94,Foggy Bottom
+CV,2.366,1.934,1.730
+Ridge,1.670,4.065,4.564
+Ridge with vector limit,1.667,4.064,4.563
+Ridge with KCL,1.667,3.984,2.342
+Boosted trees,1.863,2.159,2.525
+Boosted trees with KCL,1.872,2.166,1.890

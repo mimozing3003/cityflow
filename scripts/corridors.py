@@ -72,6 +72,7 @@ def main(root, out):
     x, v = design(xy[:, :30])
     y = xy[:, 30:] - xy[:, 29:30]
     cv = v[:, None] * np.arange(1,31)[None, :, None] / 10
+    np.save(out/'velocity_history.npy', x)
     train = meta.split.eq("train")
     valid = meta.split.eq("val")
     def fit(a):

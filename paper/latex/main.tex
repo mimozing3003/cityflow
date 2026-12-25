@@ -1,0 +1,320 @@
+\documentclass[runningheads]{llncs}
+\usepackage{graphicx,amsmath,booktabs,url}
+\begin{document}
+\title{Causal and Kinematically Constrained Vehicle Trajectory Prediction Across Real-World Highway and CARLA Domains}
+\titlerunning{Trajectory Prediction Across Highway and CARLA Domains}
+\author{Saumojit Roy}
+\authorrunning{S. Roy}
+\institute{Department of Information Technology, Guru Nanak Institute of Technology, Kolkata, India}
+\maketitle
+\begin{abstract}
+Forecasts from a highway-trained recurrent network can drift even when a simulated vehicle remains stationary. We investigate the source of that error using matched sensor interventions, a disjoint road benchmark and live simulation. On 16,444 distinct highway test origins, masking radar and lane context increased the frozen network's mean three-second final displacement error from 0.666 to 5.616 m with its saved targets. We trained a separate velocity-residual network in eight CARLA episodes. Its endpoint error was 2.217 m in eight held-out episodes and 3.041 m in six additional episodes, compared with 3.496 and 4.524 m for constant velocity. The additional comparison favoured adaptation in all six runs, although the multiplicity-adjusted sign test was inconclusive. Adding 5 cm position noise in replay reversed the ranking. On three road products, a longitudinal projection removed violations of its own constraints but failed to ensure lower forecast error. These findings qualify the benefit of adaptation by sensor quality, recording context and motion state.
+\keywords{Vehicle trajectory prediction \and Domain shift \and Kinematic constraints \and CARLA \and Reproducibility}
+\end{abstract}
+
+\section{Introduction}
+
+A vehicle waiting at a junction should be a simple forecasting case until it starts moving. In a pilot deployment of TrajPilot CityFlow, a recurrent model predicted a mean endpoint range of 12.23 m across 271 low-speed origins for which the vehicle moved less than 5 cm by the end of the forecast. The error was already present in the predicted displacement before projection into the camera image. This observation motivates a practical question. Which properties of the input and decoder allow a model with sub-metre highway error to produce such large departures from stationary motion?
+
+The question matters when a source dataset contains signals unavailable at deployment. A missingness flag tells the network that a measurement is absent. Its usefulness depends on whether training exposed the model to that pattern. A model fitted to highway driving may also extrapolate past a stop when the recent history contains deceleration. The two mechanisms have different remedies. We separate them by changing values and flags in stages on fixed road histories, then comparing models at identical simulator forecast origins.
+
+Our study makes three contributions. First, we quantify the effects of repeated recording exports, target precision and missing context on the same road cohort. Second, we test a compact, motion-only predictor with a correction that scales with observed speed and forecast time. Third, we evaluate its performance under new simulator starts and noisy replay, and measure how a separate longitudinal projection changes error on three traffic products. The experiments share a horizon and error definition. They do not share a training population, so their scores answer different questions.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f01.pdf}
+\caption{The observation boundary separates feature construction from scoring. Future positions enter only the training target or the retrospective evaluation.}\label{fig:f01}\end{figure}
+
+\section{Related Work}
+
+\subsection{Interaction and representation}
+
+Gated recurrent units (GRUs) provide a compact sequence representation \cite{cho}. Social LSTM integrates neighbouring trajectories to forecast pedestrian motion \cite{alahi}. HiVT combines local vector representations with global interaction modelling \cite{hivt}. These approaches illustrate why context can carry predictive information. They also highlight a deployment requirement. A numeric placeholder for a missing neighbour is not interchangeable with an observed vehicle state. Our controlled intervention measures what happens when a model loses context after fitting.
+
+Convolutional models provide a credible alternative to recurrent sequence encoders \cite{bai}. The choice here follows from the failure under investigation. Changing the full model's weights or replacing its encoder during the outage experiment would confound the effect of its inputs. For adaptation we use a smaller recurrent model and a strong constant-velocity comparator. We make no architectural ranking against transformers, temporal convolutions or social pooling.
+
+\subsection{Dynamics and transfer}
+
+Trajectron++ integrates agent dynamics and environmental information in multimodal forecasting \cite{traj}. We examine two narrower mechanisms, a velocity-scaled correction and an explicit forward-speed projection. Only the latter enforces an acceleration interval, and only on a specified axis. A plausible single trajectory can still miss another driver's intent, leave the lane or intersect another road user.
+
+Domain generalization depends on model selection and access to target data \cite{dg}. We distinguish a frozen road checkpoint evaluated directly in simulation from a new network fitted on simulator episodes. CARLA provides the controlled world and sensor infrastructure \cite{carla}. Traffic Manager controls the vehicle in this study. Network-level signal timing, such as the adaptive controller of Jutury et al. \cite{jutury}, requires a different objective. We measure displacement error and cannot infer a change in traffic delay or safety.
+
+\section{Recording Provenance and Experimental Design}
+
+\subsection{Instrumented highway drives}
+
+The local version 1.1.1 archive describes CAN, radar and GPS measurements from an instrumented vehicle near Nashville \cite{nice}. This provenance differs from I-24 MOTION, which observes freeway traffic through roadside cameras \cite{i24}. We therefore call the present data the I-24 drive archive. A radar track identifier can change within a drive and cannot establish driver independence. The source notes describe interpolation to GPS time. Some nominally binary lane fields consequently contain fractional values.
+
+The inclusion manifest links 78 files to 16 sessions. We required distinct file and session labels across partitions and checked for overlapping six-second supports at partition boundaries. Repeated exports within a session gave some starts greater weight. For each session and start timestamp we retained the lowest window identifier, without using any prediction error to decide between copies. This convention resolves duplicate starts but does not remove dependence between adjacent timestamps.
+
+\begin{table}[tbp]\centering\caption{I-24 drive archive. Counts refer to forecast origins, including repeated exports in the third column.}\label{tab:t1}
+\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Partition & Sessions & Archived & Distinct & Repeated \\\midrule
+Training & 9 & 92,388 & 55,953 & 36,435 \\
+Validation & 3 & 20,020 & 14,738 & 5,282 \\
+Test & 3 & 23,982 & 16,444 & 7,538 \\
+Stress & 1 & 64,312 & 37,096 & 27,216 \\
+\bottomrule\end{tabular}\end{table}
+
+All 60 timestamps in each window had to match the source grid to within 0.0001 s. We projected GPS positions to WGS 84 / UTM zone 16N. Backward differences reconstructed the physical history. We compared all 16 channels against the archived arrays using absolute tolerance 0.001 in each channel's stored units and relative tolerance 0.00001. All 200,702 windows passed with matching missingness. The test validates arithmetic within the selected cohort. It cannot establish how the original selection policy treated interrupted tracks.
+
+\subsection{Filtered traffic trajectories}
+
+The Federal Highway Administration's Third Generation Simulation Data products (TGSIM) supply filtered reference-image positions in metres \cite{tgsim}. We used only positions for model inputs. Each highway trajectory was keyed by run and detected vehicle ID. We retained small and large vehicles. In Foggy Bottom we retained codes 3, 4, 6 and 7, corresponding to passenger cars, automated vehicles, buses and trucks. A placeholder urban run preserves grouping without inventing recording independence.
+
+Duplicate timestamps within a key caused rejection. We split segments wherever adjacent samples differed from 0.1 s by more than 0.00001 s and took nonoverlapping blocks of 60 rows. We assigned I-294 runs 38, 41 and 42 to test, 35 and 36 to validation and the seven other observed runs to training. Repeated numeric IDs were purged from lower-priority partitions in the order test, validation, training. This conservative rule removed 582 windows. It may exclude different vehicles assigned the same local ID. After purging, 584 training, 228 validation and 547 test windows remained.
+
+The moving-camera I-90/I-94 product and Foggy Bottom were evaluated without fitting to either source. Their different camera geometries and road-user compositions complicate interpretation of any transfer gap. We retain separate product means throughout.
+
+\subsection{Simulator cohorts}
+
+A historical controlled-speed archive supplies 36 short simulator histories and futures. We verified the velocity and speed columns against the stored physical tensor and checked target ranges against world displacement. Two records repeated existing input and target arrays exactly. We retain all 36 to reproduce the original weighting and use no independence claim for these records. A separate 600-tick pilot provided the initial drift observation. Neither source contributes examples to the new training set.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f02.pdf}
+\caption{Episode allocation for the adapted model. The model remained fixed through both evaluation sets.}\label{fig:f02}\end{figure}
+
+For the new predictor we used eight development episodes with seeds 100 to 107, eight initial evaluation episodes with seeds 200 to 207 and six additional episodes with seeds 300 to 305. Each episode used a new client, a map reload, a distinct spawn index and a fresh observation buffer. All used Town10HD Opt in CARLA 0.9.16. The extra runs changed starting locations and traffic configurations after the model had been frozen. These are separate simulator realizations within one town. They cannot establish generalization across towns.
+
+\section{Forecasting Framework}
+
+\subsection{Observation boundary and error}
+
+Let $p_i$ be the planar position at sample $i$, with zero denoting the forecast origin. Each history contains samples $-29$ through $0$. At interval $\Delta t=0.1$ s, 30 observed positions span 2.9 s and the last of 30 future positions is 3.0 s ahead. The target is a displacement expressed in the chosen local basis. For a column-vector rotation $R$ and heading $\theta_0$, define
+
+\begin{equation} y_k=R(-\theta_0)(p_k-p_0),\qquad k=1,\ldots,30 .\end{equation}
+
+The road replay derives heading from the last backward displacement. The new simulator model uses body yaw, which remains defined at rest. The archived full-model adapter uses motion heading above 1 m/s and body yaw otherwise. We invert the corresponding transform before measuring simulator errors. For a predicted path $\hat y$, define
+
+\begin{equation} e_k=\|\hat y_k-y_k\|_2,\qquad \mathrm{ADE}=\frac{1}{30}\sum_{k=1}^{30}e_k,\qquad \mathrm{FDE}=e_{30}.\end{equation}
+
+The average displacement error (ADE) weights every horizon equally. Final displacement error (FDE) evaluates only the endpoint. All distances are in metres. Each model sees identical origins within a comparison. A causal calculation here means that input construction consumes no rows after the origin. It does not certify the upstream filters or interpolators.
+
+\subsection{Frozen road networks}
+
+The full input contains two planar velocity components, derived speed, native longitudinal acceleration, the magnitude of a five-interval velocity difference divided by 0.5 s, turn rate, unsigned curvature and the difference of consecutive acceleration magnitudes divided by the sample interval. Angular features require current speed above 1 m/s. Gap, relative velocity, lateral distance, headway and four lane-context signals complete the sixteen inputs. Headway divides gap by speed floored at 0.1 m/s.
+
+For each feature $j$, let $m_j$ equal one when a value is unavailable. The input appends the flags after the standardized values. Finite values use the training mean $\mu_j$ and scale $\sigma_j$. Missing entries use normalized zero.
+
+\begin{equation} z_j=\begin{cases}(x_j-\mu_j)/\sigma_j & m_j=0,\\0 & m_j=1.\end{cases}\qquad u=[z,m].\end{equation}
+
+We recomputed the full model's normalization from finite training observations and checked its masked tensors. The physical checkpoint uses eight values and eight flags with its own saved statistics. Both networks project to 128 dimensions, apply layer normalization, encode with two 128-unit recurrent layers and decode the last state into 60 coordinates. The different fitted weights and preparation histories prevent interpreting their score difference as the isolated value of context.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f05.pdf}
+\caption{Full highway checkpoint. The physical checkpoint uses the same architecture with half the input width.}\label{fig:f05}\end{figure}
+
+\subsection{A motion-only residual decoder}
+
+In CARLA we can observe pose without relying on a radar or lane proxy. We rotate all 29 backward velocities into the last observed vehicle frame. Four channels describe each interval, two velocity components divided by 10 and two velocity changes multiplied by two and clipped to the interval from minus three to three. The first change is zero. The model uses no lane, map, traffic light, future control or camera input.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f03.pdf}
+\caption{The adapted representation uses a single orientation for the entire observation window.}\label{fig:f03}\end{figure}
+
+A single GRU with 32 hidden units maps the four-channel sequence to a final hidden state. A linear head produces two correction logits $b_k$ at each future time $t_k=k\Delta t$. Let $v_0$ be the last observed velocity in the body frame and $s=\|v_0\|_2$. With $T=3$ s, we decode
+
+\begin{equation} \hat y_k=\begin{cases}0 & s<0.5\ \mathrm{m/s},\\v_0t_k+(s t_k^2/T)\tanh(b_k)&\mathrm{otherwise}.\end{cases}\end{equation}
+
+The correction has units of distance and vanishes with speed. Its magnitude is bounded separately on each axis. Forecasts at consecutive horizons can still change sharply because the decoder predicts the logits jointly without constraining their differences. We therefore examine this decoder separately from the longitudinal acceleration rule.
+
+The adapted model has 5,628 trainable parameters. Development supplied 2,408 overlapping windows. With seed 2026 we used AdamW, learning rate 0.003, batch size 128, gradient norm limit one and smooth L1 loss on the residual from constant velocity (CV). We kept the final state after 24 epochs. No additional episode was used to select a weight file.
+
+\subsection{Road baselines and longitudinal projection}
+
+For I-294, CV uses mean velocity over the final five intervals. Features for ridge regression and boosted trees consist of the two velocity components averaged over the last 1, 5, 10, 20 and 29 intervals. Both fit residuals relative to CV. A training-only scaler precedes ridge. Validation FDE selected 0.1 from penalties 0.1, 1, 10 and 100. The secondary XGBoost fit \cite{boost} uses 60 boosting rounds, depth three, learning rate 0.07 and seed 42. We specified this comparison after the initial analyses. It is exploratory.
+
+A vector limiter caps each proposed change in planar velocity at 0.4 m/s per sample. We also implemented the reported longitudinal policy independently. Let $q$ be the initial forward unit vector, $a_k$ the proposed forward velocity obtained by differencing predicted positions, and $u_0$ the measured initial speed. For origins at or above 0.5 m/s, the constrained velocity is
+
+\begin{equation} u_k=\max\{0,\min(u_{k-1}+0.35,\max(u_{k-1}-0.50,a_k))\}.\end{equation}
+
+At 10 Hz this restricts forward acceleration to the interval from $-5$ to $+3.5$ m/s$^2$. We integrate the result along $q$ and retain the proposed lateral offsets. Below threshold both axes are held at zero for the full forecast. The hold overrides the acceleration rule at initialization. The next observation can release it. This policy cannot enforce a changing lane tangent or ensure collision avoidance.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f07.pdf}
+\caption{Fixed-axis longitudinal projection. It is applied after the road model predicts a path.}\label{fig:f07}\end{figure}
+
+\section{Inference and Statistical Protocol}
+
+The server advanced synchronously at 10 Hz. An RGB chase camera supplied a diagnostic image matched by simulation frame ID. We rejected missing frames and discontinuous step sequences. The predictor ran after 30 real observations. At each tick it saved the full path before any future positions were available. Training episodes lasted 360 ticks. Evaluation episodes lasted 450 ticks, yielding 421 online forecasts per method and 391 origins with complete three-second futures. Each episode received a new Traffic Manager seed. The six additional scenes spawned 0, 10, 20, 5, 18 and 12 background vehicles, respectively.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f20.pdf}
+\caption{Recorded RGB views at tick 226. Images document the live scene. Prediction uses numerical telemetry.}\label{fig:f20}\end{figure}
+
+We evaluated CV, the full frozen model, a missing-flag intervention, the full model with a speed hold, and the adapted network online. The eight-feature checkpoint was evaluated offline on the corresponding saved physical features. Its source weights remained unchanged. We retained the available simulated acceleration as a proxy for a measured accelerometer and reflected the sign of the map's second coordinate for the road encoder. This local plane lacks an absolute UTM orientation.
+
+For each simulator cohort we used the episode as the resampling unit. Since each has 391 origins, the mean of episode means equals the pooled mean. We drew 20,000 bootstrap samples of complete paired episodes with replacement, using seed 2026. We report percentile intervals for the mean paired difference, adapted minus comparator. Two-sided exact sign tests omit zero differences. Holm correction covers four comparisons per cohort, against CV, frozen full, frozen physical and the adapted network without the hold. We also provide signed-rank results in the supplement. Tests are exploratory and use few units.
+
+The road data require different caution. The three test drives cannot support precise population inference, and the stress partition contains one drive. We show per-drive errors and per-run summaries. We do not treat adjacent starts as independent replicates. The 36 controlled records and the pilot remain descriptive diagnostics.
+
+\section{Results}
+
+\subsection{Road replay and the effect of missing context}
+
+The full checkpoint reproduced the archived test FDE of 0.6561 m on all 23,982 exported windows with the saved target. To evaluate coordinate precision we subtracted the origin in double precision before rotation. This reduced FDE to 0.6493 m on the same windows. Keeping only the distinct starts increased the reconstructed score to 0.6592 m. The opposing effects explain why a similar aggregate score can conceal a change in the underlying evaluation.
+
+\begin{table}[tbp]\centering\caption{Distinct test starts with reconstructed GPS targets. The stress column represents one additional drive. All errors are in metres.}\label{tab:t2}
+\small\begin{tabular}{@{}lrrr@{}}\toprule
+Predictor & Test ADE & Test FDE & Stress FDE \\\midrule
+Last-interval CV & 0.420 & 1.047 & 1.665 \\
+Frozen full & 0.298 & 0.659 & 1.274 \\
+Frozen physical & 0.244 & 0.557 & 1.095 \\
+Physical refit 42 & 0.319 & 0.690 & 1.211 \\
+Physical refit 43 & 0.318 & 0.695 & 1.204 \\
+Physical refit 44 & 0.285 & 0.639 & 1.274 \\
+\bottomrule\end{tabular}\end{table}
+
+The frozen physical checkpoint had lower FDE than the full network on all three test drives. Its per-drive means were 0.575, 0.495 and 0.550 m. The first drive supplied 9,810 of the 16,444 retained starts. We also refitted the physical architecture after deduplication, recomputing normalization on the distinct training sample. The refits used AdamW, learning rate 0.003, batches of 512 and a 12-epoch budget. Validation smooth L1 selected epochs 12, 11 and 11. All three refits beat CV, but none matched the archived physical score. Changes to preprocessing, sample weighting and optimization prevent attributing that gap to any one cause.
+
+To isolate a sensor outage we returned to the full network and kept its original targets fixed. We first replaced the eight normalized context values by zero, retaining their original availability flags. Next we set every context flag to missing. Seven of these channels had no missing samples in the archived training statistics. The remaining channel, headway, was undefined at the first step. The intervention thus creates flag combinations far outside the training distribution.
+
+\begin{table}[tbp]\centering\caption{Controlled outage on 16,444 distinct I-24 starts. Entries are mean FDE in metres using the archived target, without retraining.}\label{tab:t3}
+\small\begin{tabular}{@{}lrrr@{}}\toprule
+Drive & Recorded & Zero context & Also masked \\\midrule
+8 March & 0.650 & 1.753 & 5.743 \\
+10 March & 0.582 & 1.836 & 6.088 \\
+24 March & 0.743 & 1.717 & 5.108 \\
+Window mean & 0.666 & 1.754 & 5.616 \\
+\bottomrule\end{tabular}\end{table}
+
+Setting the flags after removing the values added 3.862 m to mean endpoint error. The direction was consistent across the three drives. This establishes sensitivity of the frozen mapping to the missingness representation. The road experiment holds the physical histories constant, so it cannot measure the added effects of unobserved urban manoeuvres or coordinate orientation.
+
+\subsection{Transfer across road products}
+
+The I-294 benchmark favoured linear residual prediction. With only 584 training windows, ridge gave lower FDE than the fixed boosted model. The longitudinal projection improved ridge by about 0.003 m and worsened boosting by about 0.009 m. The performance differences between the two projection rules were small on this product.
+
+\begin{table}[tbp]\centering\caption{Mean three-second FDE in metres. Ridge and boosting share the same ten velocity features. KCL denotes the independent longitudinal constraint layer.}\label{tab:t4}
+\small\begin{tabular}{@{}lrrr@{}}\toprule
+Model & I-294 & I-90/I-94 & Foggy Bottom \\\midrule
+CV & 2.366 & 1.934 & 1.730 \\
+Ridge & 1.670 & 4.065 & 4.564 \\
+Ridge with vector limit & 1.667 & 4.064 & 4.563 \\
+Ridge with KCL & 1.667 & 3.984 & 2.342 \\
+Boosted trees & 1.863 & 2.159 & 2.525 \\
+Boosted trees with KCL & 1.872 & 2.166 & 1.890 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f12.pdf}
+\caption{Endpoint error on 547 held-out I-294 blocks, 8,132 moving-camera blocks and 25,957 urban blocks. The last two products were external to fitting.}\label{fig:f12}\end{figure}
+
+Foggy Bottom illustrates why a constraint check and a prediction score should be reported together. The longitudinal policy reduced the fraction of ridge endpoints farther than 2 m from 97.73\% to 43.87\%. CV still gave a lower fraction of 27.25\%. The projection cannot correct an error that obeys its forward bounds, such as a sustained lateral drift.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f14.pdf}
+\caption{Fraction of paths that violate at least one forward acceleration, reverse-motion or standstill rule. The vertical scale counts paths, not time steps.}\label{fig:f14}\end{figure}
+
+Every raw boosted path violated at least one of the 30 stepwise checks. The statistic counts a trajectory once even if only a single step fails. The longitudinal decoder removed the flagged violations by construction, whereas the vector limit still left 3.66\% of I-294 paths flagged. The standstill rule also flags a slowly creeping CV baseline when its initial speed is below threshold. The flag is therefore a measure of compliance with the specified policy, not a general physical impossibility test.
+
+\subsection{Controlled simulation and live transfer}
+
+The physical GRU replay on the controlled archive yielded ADE of 0.683 m and FDE of 1.411 m. The corresponding CV errors were 0.187 and 0.415 m. These histories used three nominal speed settings, 5, 7 and 9 m/s, with 12 records each. The difference from the road ranking persists even with a physical-only representation. The records include duplicate tensors and use their own coordinate convention, so we do not pool them with the live episodes.
+
+For live evaluation, we computed prospective forecasts from 30 observed poses and measured their positions at the next 30 ticks. The total number of complete origins was 3,128 for the first eight episodes and 2,346 for the additional six. Offline reconstruction matched all 421 adapted paths per episode, including the final 30 origins excluded from accuracy scoring. The full model's flag probe preserved normalized zeros but cleared the context flags except for the first headway. It is a diagnostic intervention and is unsuitable as a substitute for real observations.
+
+\begin{table}[tbp]\centering\caption{Paired simulator scores in metres. The physical checkpoint was replayed offline. Other rows use forecasts saved during the live runs.}\label{tab:t5}
+\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Method & Initial ADE & Initial FDE & New ADE & New FDE \\\midrule
+Full frozen & 6.626 & 13.318 & 7.012 & 14.158 \\
+Flag probe & 4.659 & 9.751 & 4.973 & 10.477 \\
+Frozen with hold & 4.451 & 9.372 & 5.173 & 10.984 \\
+Physical frozen & 1.779 & 4.165 & 2.271 & 5.292 \\
+CV & 1.288 & 3.496 & 1.698 & 4.524 \\
+Adapted GRU & 0.811 & 2.217 & 1.107 & 3.041 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f13.pdf}
+\caption{Six additional live episodes. Each group contains 391 complete forecasts from a different spawn and Traffic Manager seed.}\label{fig:f13}\end{figure}
+
+The adapted model reduced mean FDE relative to CV by 36.6\% in the initial set and 32.8\% in the additional set. It had lower FDE than CV on all 14 episodes. Absolute performance varied markedly. For example, mean adapted FDE was 1.640 m at seed 300 and 4.325 m at seed 302. These values show why the initial pilot cannot serve as a comparison group for the new model.
+
+\begin{table}[tbp]\centering\caption{Episode-level differences in mean FDE, adapted minus comparator. Negative values favour adaptation. Intervals resample episodes. The last column reports Holm-adjusted sign probabilities within each cohort.}\label{tab:t6}
+\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Cohort & Comparator & Difference (m) & 95\% interval (m) & Adjusted p \\\midrule
+Eight & CV & -1.280 & [-1.650, -0.926] & 0.0313 \\
+Eight & Full & -11.102 & [-11.943, -10.212] & 0.0313 \\
+Eight & Physical & -1.949 & [-2.498, -1.481] & 0.0313 \\
+Eight & No hold & +0.001 & [-0.0001, 0.0025] & 0.7266 \\
+Six & CV & -1.483 & [-1.975, -0.981] & 0.1250 \\
+Six & Full & -11.118 & [-11.652, -10.682] & 0.1250 \\
+Six & Physical & -2.252 & [-2.758, -1.786] & 0.1250 \\
+Six & No hold & +0.001 & [0.0001, 0.0023] & 0.2188 \\
+\bottomrule\end{tabular}\end{table}
+
+The additional runs illustrate how different summaries answer different questions. With six nonzero differences, unanimous direction yields a two-sided sign probability of 0.03125 before correction. The adjusted value is 0.125. A percentile interval from resampling six negative differences must also be negative. Such an interval describes the observed distribution but cannot represent an unobserved class of adverse episodes. We consequently report consistent directional evidence without claiming a definitive population effect.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f19.pdf}
+\caption{Two illustrative origins from seed 302. At tick 130 both forecasts remain near the origin while the vehicle departs. At tick 230 the vehicle turns. Axes give displacement from the current position.}\label{fig:f19}\end{figure}
+
+\section{Ablations, Robustness and Runtime}
+
+\subsection{Which inputs matter?}
+
+We truncated the adapted model's input to the most recent 10 or 20 positions and reset the first velocity change to zero. All variants used the same final pose and unchanged weights. This measures sensitivity to history at inference. Retraining for each history length could lead to different results. A second intervention removed either velocity or change channels from the recurrent input. Removing velocity also removes the speed scale of the residual, so that case largely recovers CV and cannot be read as independent feature importance.
+
+\begin{table}[tbp]\centering\caption{Inference-time interventions on the adapted model. The reference row uses all 30 observations. Values are FDE in metres.}\label{tab:t7}
+\small\begin{tabular}{@{}lrr@{}}\toprule
+Intervention & Initial eight & Additional six \\\midrule
+Reference & 2.217 & 3.041 \\
+10 observations & 2.488 & 3.261 \\
+20 observations & 2.271 & 3.055 \\
+Zero velocity changes & 3.418 & 4.485 \\
+Zero velocity channels & 3.497 & 4.525 \\
+Remove stationary hold & 2.215 & 3.040 \\
+\bottomrule\end{tabular}\end{table}
+
+The explicit hold materially helped the original full network. It contributed almost nothing to the adapted network. In the first cohort, 146 low-speed origins ended at least 5 cm from their starting positions. On those origins the hold incurred 6.185 m mean FDE. The observed endpoint was used to define this group only after forecasting. At inference, the model has no observation of an imminent signal change. These results motivate testing departures separately from persistent stops.
+
+\subsection{Position perturbations}
+
+We added independent Gaussian errors to both position coordinates of the recorded trajectories. For each episode we drew one standardized noise sequence with random seed equal to the episode seed plus 2026 and scaled it to 1, 5 and 10 cm per axis. Overlapping histories share each perturbed observation. We kept yaw and future truth unchanged and included the perturbed origin in the predicted world position. These are synthetic disturbances of recorded observations, not additional simulator trials or a measured GPS error model.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f16.pdf}
+\caption{Controlled position perturbations in the six additional episodes. The horizontal axis gives the marginal standard deviation along each map axis.}\label{fig:f16}\end{figure}
+
+At 1 cm the adapted network retained a small advantage in the additional episodes, with 4.102 m FDE against 4.720 m for CV. At 5 cm the ordering reversed, with 11.571 m for adaptation and 5.893 m for CV. The same reversal occurred in the first eight episodes. The result is consistent with noise amplification by differencing. Under independent per-axis perturbations with standard deviation $\sigma$, first differences have noise standard deviation $\sqrt{2}\sigma/\Delta t$ in velocity. At 5 cm and 10 Hz this is about 0.71 m/s per component, already larger than the hold threshold. Additional contributions from the correction logits remain unseparated.
+
+\subsection{Computational measurements}
+
+We measured 300 batch-one CPU forward passes after 30 warm-up calls per model, using one PyTorch thread and one fixed recorded input. The 225,084-parameter physical network and 227,132-parameter full network used the same encoder width. The adapted network had a median latency of 0.544 ms and a 95th percentile of 0.857 ms. The corresponding values were 1.195 and 1.811 ms for the full highway network and 1.368 and 2.114 ms for its physical counterpart. The small difference between the larger models should not be overinterpreted. Invocation order, system load and repeated inputs can change timing.
+
+\begin{figure}[tbp]\centering
+\includegraphics[width=\linewidth]{../figures/f18.pdf}
+\caption{Empirical distribution of warmed CPU inference time. The measurement excludes sensor queues, feature construction, rendering and the downstream controller.}\label{fig:f18}\end{figure}
+
+The original GPU pilot had a median forward time of 1.525 ms and a first invocation of 155.503 ms. That first invocation exceeded a 100 ms simulation interval. Synchronous execution can wait for inference, so completing a run does not demonstrate real-time deadline compliance. We keep that timing series separate from the CPU microbenchmark.
+
+\section{Discussion and Limitations}
+
+\subsection{Interpreting the transfer failure}
+
+The outage replay shows that changing context flags can cause a large error even when the road histories and weights do not change. The physical checkpoint removes the context dependency, yet it still loses to CV on both CARLA cohorts. Input availability is therefore only part of the explanation. The adapted system simultaneously changes training data, orientation, representation, network size and output scaling. Its performance cannot identify the isolated contribution of any one of those changes.
+
+The effect of a hold also depends on the model to which it is applied. In the original network a hard hold corrects forecasts that depart from a stationary origin. In the adapted model, the correction already shrinks with speed. A hold then changes relatively little while preventing the model from representing a restart. A future evaluation could add verified light state and time since stop, fit on development episodes and hold out entire junctions. It should report false departures and missed restarts separately.
+
+\subsection{Evidence boundaries}
+
+The source archive contains a small number of independent drives. Session splits prevent a particular form of leakage but do not rule out route overlap, source smoothing or bias in the inherited inclusion manifest. The historical fitted checkpoints cannot be reconstructed from the source files alone. We report their replay separately from the three new fits. The TGSIM comparisons use filtered coordinates, and the longitudinal rule keeps the initial forward axis fixed. Turning motion can violate that assumption even when the driver behaves normally.
+
+The simulator provides precise vehicle state under one traffic policy. Changing spawn points and traffic density does not substitute for changing the town, weather or sensing process. Only one adapted training seed was evaluated. The episode bootstrap conditions on these weights. It cannot quantify training variability. The prospective runs measure forecasting while an independent controller drives. They provide no intervention evidence about collisions, policy quality or deployment safety.
+
+\section{Conclusion}
+
+A highway model with sub-metre test error produced implausible motion at simulator stops. A matched road intervention identified a strong dependence on missing context. An independently trained residual GRU improved on CV in both simulator cohorts, including six new live runs. Its advantage disappeared under moderate position perturbations. The longitudinal projection similarly improved rule compliance without ensuring lower external error. A credible next step is to evaluate sensor filtering, restart prediction and traffic-policy changes on entirely new maps before considering closed-loop use.
+
+\subsubsection*{Data and Code Availability}
+
+The accompanying package contains evaluation code, episode specifications, numerical tables and figure sources. Reproducing the road cohort requires separately authorized data, the original manifest, normalization files and frozen weights. The local evidence archive contains per-origin predictions and simulator telemetry. The release notes distinguish these from publicly shareable aggregates.
+
+\subsubsection*{AI-Assisted Preparation}
+
+OpenAI Codex assisted with software changes, experiment execution, analysis, figure generation and manuscript drafting. The named author must independently verify the results and approve the text and disclosures before submission.
+
+\bibliographystyle{splncs04}
+
+\bibliography{references}
+
+\end{document}

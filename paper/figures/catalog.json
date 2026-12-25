@@ -1,0 +1,146 @@
+[
+  {
+    "number": 1,
+    "title": "Forecast evaluation",
+    "source": "episodes.py and score_transfer.py",
+    "alt": "Observed positions then History-only features then 30 predicted positions then Future path scoring",
+    "paper_figure": 1,
+    "caption": "The observation boundary separates feature construction from scoring. Future positions enter only the training target or the retrospective evaluation."
+  },
+  {
+    "number": 2,
+    "title": "Simulator protocol",
+    "source": "episodes.py and residual.py",
+    "alt": "8 training episodes then One fixed checkpoint then 8 initial evaluations then 6 additional evaluations",
+    "paper_figure": 2,
+    "caption": "Episode allocation for the adapted model. The model remained fixed through both evaluation sets."
+  },
+  {
+    "number": 3,
+    "title": "Motion representation",
+    "source": "residual.py",
+    "alt": "30 poses at 10 Hz then 29 velocity vectors then Rotate by final yaw then Velocity and change",
+    "paper_figure": 4,
+    "caption": "The adapted representation uses a single orientation for the entire observation window."
+  },
+  {
+    "number": 4,
+    "title": "Coordinate transformation",
+    "source": "residual.prepare",
+    "alt": "Map frame X and Y then Subtract last position then Rotate to forward/right then Inverse rotate forecast"
+  },
+  {
+    "number": 5,
+    "title": "Full highway GRU",
+    "source": "01_load_model.py and checkpoint configuration",
+    "alt": "16 values 16 flags then 128-unit projection then 2 GRU layers 128 units then 30 pairs of offsets",
+    "paper_figure": 3,
+    "caption": "Full highway checkpoint. The physical checkpoint uses the same architecture with half the input width."
+  },
+  {
+    "number": 6,
+    "title": "Physical highway GRU",
+    "source": "01_load_model.py and checkpoint configuration",
+    "alt": "8 values 8 flags then 128-unit projection then 2 GRU layers 128 units then 30 pairs of offsets"
+  },
+  {
+    "number": 7,
+    "title": "Longitudinal projection",
+    "source": "longitudinal.py",
+    "alt": "Proposed path then Forward speed then Clip changes then floor then Integrate and restore lateral",
+    "paper_figure": 5,
+    "caption": "Fixed-axis longitudinal projection. It is applied after the road model predicts a path."
+  },
+  {
+    "number": 8,
+    "title": "Sensor outage intervention",
+    "source": "context_probe.py",
+    "alt": "Same road histories then Record full forecast then Zero context values then Set missing flags"
+  },
+  {
+    "number": 9,
+    "title": "Matched I-294 endpoint errors",
+    "source": "kcl.csv and boost.csv",
+    "alt": "KCL and vector ridge lead on I-294."
+  },
+  {
+    "number": 10,
+    "title": "Matched simulator ADE",
+    "source": "test_means.csv and confirm_means.csv",
+    "alt": "Adapted predictions have the smallest mean error in both sets."
+  },
+  {
+    "number": 11,
+    "title": "Matched simulator FDE",
+    "source": "test_means.csv and confirm_means.csv",
+    "alt": "Adapted predictions have the smallest mean error in both sets."
+  },
+  {
+    "number": 12,
+    "title": "Corridor transfer",
+    "source": "kcl.csv and boost.csv",
+    "alt": "CV wins on the two external products.",
+    "paper_figure": 7,
+    "caption": "Endpoint error on 547 held-out I-294 blocks, 8,132 moving-camera blocks and 25,957 urban blocks. The last two products were external to fitting."
+  },
+  {
+    "number": 13,
+    "title": "Additional live runs",
+    "source": "confirm_scores.csv",
+    "alt": "Adapted FDE is lower than CV in each episode.",
+    "paper_figure": 9,
+    "caption": "Six additional live episodes. Each group contains 391 complete forecasts from a different spawn and Traffic Manager seed."
+  },
+  {
+    "number": 14,
+    "title": "Paths failing the longitudinal rules",
+    "source": "kcl.csv and boost.csv",
+    "alt": "KCL satisfies the rules by construction.",
+    "paper_figure": 8,
+    "caption": "Fraction of paths that violate at least one forward acceleration, reverse-motion or standstill rule. The vertical scale counts paths, not time steps."
+  },
+  {
+    "number": 15,
+    "title": "History truncation",
+    "source": "test_means.csv and confirm_means.csv",
+    "alt": "Short histories worsen error."
+  },
+  {
+    "number": 16,
+    "title": "Position noise sensitivity",
+    "source": "confirm_means.csv",
+    "alt": "At five centimetres noise, the adapted model loses its advantage.",
+    "paper_figure": 11,
+    "caption": "Controlled position perturbations in the six additional episodes. The horizontal axis gives the marginal standard deviation along each map axis."
+  },
+  {
+    "number": 17,
+    "title": "Adaptation ablations",
+    "source": "test_means.csv and confirm_means.csv",
+    "alt": "Removing velocity or its change hurts the residual model."
+  },
+  {
+    "number": 18,
+    "title": "CPU forward latency",
+    "source": "latency.csv",
+    "alt": "Cumulative distribution of 300 post-warmup calls per model.",
+    "paper_figure": 12,
+    "caption": "Empirical distribution of warmed CPU inference time. The measurement excludes sensor queues, feature construction, rendering and the downstream controller."
+  },
+  {
+    "number": 19,
+    "title": "Departure and turn",
+    "source": "forecast_302.npz, indices 100 and 200",
+    "alt": "Map displacements. CV and adapted paths overlap at rest on the left.",
+    "paper_figure": 10,
+    "caption": "Two illustrative origins from seed 302. At tick 130 both forecasts remain near the origin while the vehicle departs. At tick 230 the vehicle turns. Axes give displacement from the current position."
+  },
+  {
+    "number": 20,
+    "title": "Live camera observations",
+    "source": "transfer/confirm/300.png and 302.png",
+    "alt": "Two synchronized chase camera views from distinct spawns.",
+    "paper_figure": 6,
+    "caption": "Recorded RGB views at tick 226. Images document the live scene. Prediction uses numerical telemetry."
+  }
+]
