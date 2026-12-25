@@ -87,7 +87,7 @@ class TrajPilotInferenceEngine:
         world_points = []
         for i in range(len(pred_rel_traj)):
             fwd = float(pred_rel_traj[i, 0])
-            lat = float(pred_rel_traj[i, 1])
+            lat = -float(pred_rel_traj[i, 1])  # positive left to CARLA right
 
             # Rotate relative (fwd, lat) by ego heading
             world_x = ego_loc.x + (fwd * cos_y - lat * sin_y)

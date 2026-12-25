@@ -88,18 +88,19 @@ class CarlaVisualizer:
                 pygame.draw.circle(self.screen, color, pt, r)
 
         # 4. Top Header & Mandated Scientific Disclaimer
-        self._draw_header()
+        self._draw_header(telemetry.get("residual",False))
 
         # 5. Left Telemetry HUD Panel
         self._draw_telemetry_panel(telemetry)
 
         # 6. Right Feature Status & Missingness Panel
-        self._draw_features_panel(features_metadata)
+        if not telemetry.get("residual",False):
+            self._draw_features_panel(features_metadata)
 
         pygame.display.flip()
         return True
 
-    def _draw_header(self):
+    def _draw_header(self, residual=False):
         # Translucent top bar
         bar_surf = pygame.Surface((self.width, 68), pygame.SRCALPHA)
         bar_surf.fill((12, 16, 24, 230))
@@ -115,7 +116,7 @@ class CarlaVisualizer:
         self.screen.blit(t_warn_head, (16, 30))
 
         # Full disclaimer text
-        t_warn_sub = self.font_small.render(DISCLAIMER_TEXT, True, self.c_dim)
+        t_warn_sub = self.font_small.render("CARLA residual GRU | Local velocity and change in velocity | Stationary hold below 0.5 m/s" if residual else DISCLAIMER_TEXT, True, self.c_dim)
         self.screen.blit(t_warn_sub, (16, 48))
 
     def _draw_telemetry_panel(self, telem):
@@ -147,8 +148,8 @@ class CarlaVisualizer:
             ("Prediction Status", prediction_text),
             ("Inference Latency", latency_text),
             ("Compute Device", f"{telem.get('device', 'CUDA')}"),
-            ("Model Architecture", "GRU (2 layers, 128 hid)"),
-            ("Model Parameters", "227,132 (Frozen I-24)"),
+            ("Model Architecture", "Residual GRU (32 hid)" if telem.get("residual") else "GRU (2 layers, 128 hid)"),
+            ("Model Parameters", "5,628 (Town10)" if telem.get("residual") else "227,132 (Frozen I-24)"),
             ("History Horizon", "30 frames (3.0s)"),
             ("Future Horizon", "30 frames (3.0s)"),
             ("Ego Speed", f"{telem.get('speed', 0.0) * 3.6:.1f} km/h ({telem.get('speed', 0.0):.1f} m/s)"),

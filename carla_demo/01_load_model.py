@@ -102,7 +102,7 @@ def load_frozen_model(device=None, checkpoint_path=None):
         raise ValueError(f"Parameter count mismatch: got {param_count}, expected {EXPECTED_PARAMS}")
 
     # Load checkpoint
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
     state = ckpt.get("model_state_dict", ckpt.get("state_dict", ckpt))
     state = {k.replace("module.", "", 1) if k.startswith("module.") else k: v for k, v in state.items()}
 
