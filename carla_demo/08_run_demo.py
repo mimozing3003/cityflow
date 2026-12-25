@@ -30,13 +30,13 @@ TrajPilotInferenceEngine = mod_06.TrajPilotInferenceEngine
 CarlaVisualizer = mod_07.CarlaVisualizer
 
 
-def run_demo(max_frames=1000, fps=10, evidence=None):
+def run_demo(max_frames=1000, fps=10, evidence=None, residual=False):
     print("=" * 78)
     print("TRAJPILOT CITYFLOW | 08 - LIVE CARLA DEMONSTRATION")
     print("=" * 78)
 
     # 1. Environment preflight
-    if not mod_00.run_checks():
+    if not mod_00.run_checks(residual=residual):
         print("[ABORT] Preflight environment check failed.")
         raise RuntimeError("Preflight failed")
 
@@ -47,7 +47,17 @@ def run_demo(max_frames=1000, fps=10, evidence=None):
     try:
         scene = CarlaScene(world, tm, num_npcs=15)
         feature_engine = CarlaFeatureEngine(fps=fps, history_len=30)
-        inference_engine = TrajPilotInferenceEngine()
+        if residual:
+            import torch
+            from residual import ResidualGRU, prepare
+            torch.set_num_threads(1)
+            model = ResidualGRU()
+            model.load_state_dict(torch.load(DEMO_DIR/"town10_residual.pt", weights_only=True, map_location="cpu"))
+            model.eval()
+            poses = deque(maxlen=30)
+            inference_engine = TrajPilotInferenceEngine
+        else:
+            inference_engine = TrajPilotInferenceEngine()
         visualizer = CarlaVisualizer()
         past_breadcrumbs = deque(maxlen=20)
         records = []
@@ -83,13 +93,26 @@ def run_demo(max_frames=1000, fps=10, evidence=None):
             latency_ms = None
             screen_pred_points = []
 
+            if residual:
+                tf = ego_veh.get_transform()
+                poses.append([tf.location.x, tf.location.y, tf.rotation.yaw])
             if history_ready:
-                pred_rel_traj, latency_ms = inference_engine.predict(history_16)
+                if residual:
+                    start = time.perf_counter()
+                    x, cv, _ = prepare(np.asarray(poses))
+                    with torch.inference_mode():
+                        result = cv + model(torch.from_numpy(x)[None])[0].numpy()
+                    if np.linalg.norm(cv[-1])/3 < .5:
+                        result.fill(0)
+                    pred_rel_traj = result * [1, -1]
+                    latency_ms = (time.perf_counter()-start)*1000
+                else:
+                    pred_rel_traj, latency_ms = inference_engine.predict(history_16)
 
                 # Project predictions relative to the current ego pose.
                 ego_tf = ego_veh.get_transform()
                 # Use motion heading when the last displacement resolves direction.
-                if history_16[-1, 2] > 1.0:
+                if not residual and history_16[-1, 2] > 1.0:
                     ego_tf.rotation.yaw = math.degrees(math.atan2(-history_16[-1, 1], history_16[-1, 0]))
                 world_pred_points = inference_engine.project_to_world(pred_rel_traj, ego_tf)
                 screen_pred_points = inference_engine.project_to_camera_pixels(
@@ -122,7 +145,8 @@ def run_demo(max_frames=1000, fps=10, evidence=None):
                 "prediction_ready": history_ready,
                 "history_frames": len(feature_engine.feature_history),
                 "history_required": feature_engine.history_len,
-                "device": str(inference_engine.device).upper(),
+                "device": "CPU" if residual else str(inference_engine.device).upper(),
+                "residual": residual,
                 "speed": float(current_feats[2]),  # speed_derived (m/s)
                 "num_vehicles": len(scene.npc_vehicles) + 1
             }
@@ -141,7 +165,7 @@ def run_demo(max_frames=1000, fps=10, evidence=None):
                     raise RuntimeError("History mismatch")
                 if history_ready and (pred_rel_traj.shape != (30, 2) or not np.isfinite(pred_rel_traj).all()):
                     raise RuntimeError("Invalid model output")
-                records.append(dict(tick=frame_count, frame=simulation_frame,
+                records.append(dict(model="residual" if residual else "frozen", tick=frame_count, frame=simulation_frame,
                                     x=ego_tf.location.x, y=ego_tf.location.y, yaw=ego_tf.rotation.yaw,
                                     camera=int(rgb_image is not None), inference=int(history_ready),
                                     speed_mps=telemetry["speed"], latency_ms=latency_ms,
@@ -213,5 +237,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--frames", type=int, default=1000)
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--residual", action="store_true", help="Use the CARLA-adapted GRU")
     args = parser.parse_args()
-    run_demo(args.frames, evidence=args.evidence)
+    run_demo(args.frames, evidence=args.evidence, residual=args.residual)

@@ -32,16 +32,20 @@ class CarlaScene:
         self._pending_image = None
         self.all_actor_ids = []
 
-    def spawn(self):
+    def spawn(self, seed=42, spawn_index=None):
         print("=" * 78)
         print("TRAJPILOT CITYFLOW | 04 - SCENE & ACTOR SPAWNING")
         print("=" * 78)
         if len(self.spawn_points) < 5:
             raise RuntimeError(f"Map has insufficient spawn points ({len(self.spawn_points)})")
 
-        random.seed(42)
+        rng = random.Random(seed)
         shuffled_spawns = list(self.spawn_points)
-        random.shuffle(shuffled_spawns)
+        if spawn_index is not None:
+            selected = shuffled_spawns.pop(spawn_index)
+        rng.shuffle(shuffled_spawns)
+        if spawn_index is not None:
+            shuffled_spawns.insert(0, selected)
 
         # 1. Spawn Ego Vehicle
         ego_bp = self.bp_lib.filter("vehicle.tesla.model3")
@@ -94,7 +98,7 @@ class CarlaScene:
 
         spawned_count = 0
         for spawn_pt in shuffled_spawns[:self.num_npcs]:
-            bp = random.choice(vehicle_bps)
+            bp = rng.choice(vehicle_bps)
             bp.set_attribute("role_name", "autopilot")
             npc = self.world.try_spawn_actor(bp, spawn_pt)
             if npc:

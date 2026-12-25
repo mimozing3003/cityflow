@@ -23,7 +23,7 @@ def check_port_2000(host="127.0.0.1", port=2000, timeout=2.0):
         return False
 
 
-def run_checks():
+def run_checks(residual=False):
     print("=" * 78)
     print("TRAJPILOT CITYFLOW | 00 - ENVIRONMENT PREFLIGHT CHECK")
     print("=" * 78)
@@ -62,22 +62,27 @@ def run_checks():
         print(f"[FAIL] CARLA Python API      : NOT INSTALLED ({e})")
 
     # 4. TrajPilot Checkpoint
-    ckpt_pass = CHECKPOINT.exists()
-    ckpt_size = f"{CHECKPOINT.stat().st_size:,} bytes" if ckpt_pass else "Missing"
-    results["Model Checkpoint"] = (ckpt_pass, str(CHECKPOINT), ckpt_size)
-    print(f"[{'PASS' if ckpt_pass else 'FAIL'}] Model Checkpoint      : {ckpt_size}")
+    if residual:
+        checkpoint = Path(__file__).with_name("town10_residual.pt")
+        results["Model Checkpoint"] = (checkpoint.exists(), str(checkpoint), "CARLA residual")
+        print("Residual checkpoint", checkpoint, checkpoint.exists())
+    else:
+        ckpt_pass = CHECKPOINT.exists()
+        ckpt_size = f"{CHECKPOINT.stat().st_size:,} bytes" if ckpt_pass else "Missing"
+        results["Model Checkpoint"] = (ckpt_pass, str(CHECKPOINT), ckpt_size)
+        print(f"[{'PASS' if ckpt_pass else 'FAIL'}] Model Checkpoint      : {ckpt_size}")
 
-    # 5. Normalization Statistics
-    norm_pass = NORM_FILE.exists()
-    norm_size = f"{NORM_FILE.stat().st_size:,} bytes" if norm_pass else "Missing"
-    results["Normalizer"] = (norm_pass, str(NORM_FILE), norm_size)
-    print(f"[{'PASS' if norm_pass else 'FAIL'}] Normalization File    : {norm_size}")
+        # 5. Normalization Statistics
+        norm_pass = NORM_FILE.exists()
+        norm_size = f"{NORM_FILE.stat().st_size:,} bytes" if norm_pass else "Missing"
+        results["Normalizer"] = (norm_pass, str(NORM_FILE), norm_size)
+        print(f"[{'PASS' if norm_pass else 'FAIL'}] Normalization File    : {norm_size}")
 
-    # 6. Feature Names
-    feat_pass = FEATURE_FILE.exists()
-    feat_size = f"{FEATURE_FILE.stat().st_size:,} bytes" if feat_pass else "Missing"
-    results["Feature File"] = (feat_pass, str(FEATURE_FILE), feat_size)
-    print(f"[{'PASS' if feat_pass else 'FAIL'}] Feature Names File    : {feat_size}")
+        # 6. Feature Names
+        feat_pass = FEATURE_FILE.exists()
+        feat_size = f"{FEATURE_FILE.stat().st_size:,} bytes" if feat_pass else "Missing"
+        results["Feature File"] = (feat_pass, str(FEATURE_FILE), feat_size)
+        print(f"[{'PASS' if feat_pass else 'FAIL'}] Feature Names File    : {feat_size}")
 
     # 7. Simulator Port 2000
     p2000_open = check_port_2000()
@@ -85,7 +90,7 @@ def run_checks():
     print(f"[{'PASS' if p2000_open else 'INFO'}] CARLA Port 2000       : {'OPEN (Server Ready)' if p2000_open else 'NOT ACTIVE (Simulator not yet started)'}")
 
     print("=" * 78)
-    all_critical_pass = py_pass and results["PyTorch"][0] and results["CARLA API"][0] and ckpt_pass and norm_pass and feat_pass
+    all_critical_pass = py_pass and results["PyTorch"][0] and results["CARLA API"][0] and results["Model Checkpoint"][0] and (residual or (norm_pass and feat_pass))
     print(f"PREFLIGHT STATUS: {'ALL CRITICAL CHECKS PASSED' if all_critical_pass else 'FAILURES DETECTED'}")
     print("=" * 78)
     return all_critical_pass

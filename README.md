@@ -1,5 +1,7 @@
 # CityFlow: TrajPilot Autonomous Trajectory Planning
 
+See the [CARLA residual GRU demo, manuscript and paired results](research2026/README.md). Run the adapted model with `python carla_demo/08_run_demo.py --residual` on a dedicated CARLA server.
+
 Use the [2026 reproduction protocol](REPRODUCE_2026.md) for the audited experiment. The forecast runs alongside Traffic Manager. It does not drive the car. Earlier reports, notebooks, and benchmark scripts use other splits and feature definitions.
 
 ## Highlights
