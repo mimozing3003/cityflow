@@ -56,10 +56,20 @@ def episode(client, tm, root, spec, seed, frames, evaluate):
         world.tick()
 
 
+CONFIRM = [(3,0,20), (13,10,0), (23,20,-15), (33,5,10), (43,18,-5), (53,12,15)]
+SPLITS = {"dev": (DEV,100), "test": (TEST,200), "confirm": (CONFIRM,300)}
+
+
 def run(root, split, j):
     root.mkdir(exist_ok=True,parents=True)
+    specs, start = SPLITS[split]
+    if not 0 <= j < len(specs):
+        raise IndexError("Invalid episode index")
+    spec = specs[j]
+    if any((root/f"{start+j}.{ext}").exists() for ext in ("npz","json","png")):
+        raise FileExistsError("Refusing to replace an existing episode")
     evaluate = None
-    if split=="test":
+    if split!="dev":
         from residual import Evaluator
         evaluate = Evaluator(root.parent/"residual.pt")
     client = carla.Client("127.0.0.1",2000)
@@ -77,8 +87,7 @@ def run(root, split, j):
     tm = client.get_trafficmanager(8000)
     try:
         world.apply_settings(settings)
-        spec = (DEV if split=="dev" else TEST)[j]
-        episode(client,tm,root,spec,(100 if split=="dev" else 200)+j,
+        episode(client,tm,root,spec,start+j,
                     360 if split=="dev" else 450,evaluate)
     finally:
         tm.set_synchronous_mode(False)
@@ -88,13 +97,13 @@ def run(root, split, j):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("split",choices=["dev","test"])
+    parser.add_argument("split",choices=list(SPLITS))
     parser.add_argument("out",type=Path)
     parser.add_argument("--index",type=int)
     args=parser.parse_args()
     if args.index is None:
         import sys, subprocess
-        for j in range(8):
+        for j in range(len(SPLITS[args.split][0])):
             subprocess.run([sys.executable,"-u",__file__,args.split,str(args.out),"--index",str(j)],check=True)
     else:
         run(args.out/args.split,args.split,args.index)
