@@ -9,9 +9,9 @@ PLAN = [(0, 0, None), (11, 25, None), (22, 5, 165), (33, 35, None),
         (44, 10, None), (55, 15, 260), (66, 30, None), (77, 0, None)]
 
 
-def run(client, seed, plan, models, out):
+def run(client, seed, plan, models, out, town=None, predictor=predict):
     index, reduction, brake = plan
-    world = client.reload_world()
+    world = client.load_world(town) if town else client.reload_world()
     original = world.get_settings()
     settings = world.get_settings()
     settings.synchronous_mode = True
@@ -45,7 +45,7 @@ def run(client, seed, plan, models, out):
             loc = actor.get_location()
             poses.append([loc.x, loc.y])
             if 30 <= len(poses) <= 420:
-                pred.append(predict(np.array([poses[-30:]]), *models)[:, 0])
+                pred.append(predictor(np.array([poses[-30:]]), *models)[:, 0])
         assert np.all(np.diff(frames)==1) and np.allclose(np.diff(times), .1)
         np.savez_compressed(out/f'{seed}.npz', pose=poses, frames=frames, seconds=times,
                             predictions=pred, seed=seed, spawn=index, reduction=reduction,
