@@ -1,71 +1,70 @@
-# CityFlow: TrajPilot Autonomous Trajectory Planning
+![TrajPilot CityFlow. Recorded speeds for the car ahead and the following vehicle during a Town03 braking experiment.](research/v2_live/brake_results/cover.svg)
 
-CityFlow TrajPilot is an end-to-end framework for evaluating vehicle trajectory prediction models and closed-loop autonomous driving policies within the CARLA simulator.
+<div align="center">
 
-## Highlights
-- **CARLA Integration**: Automated scenario setup, vehicle spawning, and camera telemetry capture in CARLA 0.9.16.
-- **Trajectory Modeling**: Evaluates GRU and motion prediction baselines against realistic traffic flows.
-- **Diagnostics & Benchmarking**: Tools for real-time latency auditing, feature alignment, and validation checks.
+**[Read the experiment](research/v2_live/brake_results/evaluation.pdf)　·　[Explore the model](research/v2_live/surprise.py)　·　[Reproduce the runs](research/v2_live/UNEXPECTED.md)　·　[Project guide](PROJECT_GUIDE.md)**
 
-## Project Structure
-- `carla_demo/`: Modular scripts for environment verification, model loading, and CARLA scene execution.
-- `curla demostrate/`: Live demonstration harnesses and trajectory alignment audits.
-- `scripts/`: Utility scripts for environment setup and data handling.
-- `configs/`: Experiment and simulation parameter definitions.
+</div>
 
-## Getting Started
+# TrajPilot CityFlow
 
-### 1. Environment Setup
-Install dependencies with Conda or Python:
-```bash
-conda env create -f environment.yml
-conda activate cityflow
-```
+**Where will a vehicle be three seconds from now if the car ahead suddenly brakes?**
 
-### 2. Launch CARLA Simulation
-Ensure CARLA 0.9.16 is running, then execute the demo script:
-```bash
-.\RUN_TRAJPILOT_CARLA.bat
-```
+The orange line above is the lead car in CARLA run 5803. The cyan line is the following car. The time between their slowdowns is where information about the vehicle ahead can help a forecast.
 
-## License
-This project is made available under the MIT License. See [LICENSE](LICENSE) for details.
+TrajPilot predicts 30 future positions from observed motion. A separate evaluation compares those positions with the path the car actually took. The forecast cannot see the brake command. Autopilot and scripted inputs drive the vehicles.
 
+## 01　/　Unexpected braking
 
-## Research Reproducibility & Paper Readiness
+**12 live runs**　·　**3 CARLA maps**　·　**15 surrounding cars per run**　·　**4,692 forecasts**
 
-The current final-paper evidence gate is documented in [PAPER_READINESS_AUDIT.md](PAPER_READINESS_AUDIT.md). The machine-readable release metadata template is [paper_artifact_manifest.template.json](paper_artifact_manifest.template.json).
+| Three-second endpoint error | V2 Plus 4 | V2 Plus 5 | Change |
+| :-- | --: | --: | --: |
+| Before an unexpected brake | 12.629 m | **11.510 m** | 8.9% lower |
+| First half-second | 13.167 m | **10.600 m** | 19.5% lower |
+| First three seconds | 5.589 m | **5.159 m** | 7.7% lower |
+| After release | **8.182 m** | 8.391 m | 2.6% higher |
+| All forecasts | **3.561 m** | 3.627 m | 1.8% higher |
 
-The research report contains historical benchmark claims that must be regenerated from versioned data, model, prediction, and evaluation artifacts before final submission. A polished manuscript is not considered paper-ready until all evidence gates pass.
+**V2 Plus 4 remains the better general simulator baseline.** The experimental V2 Plus 5 limits projected travel at high speed and reacts to sharp speed drops. It improved the first half-second across five braking events. One Town03 run explains most of the gain before braking. A shorter forecast does not establish that the model predicted the driver's intent.
 
+[Run ledger](research/v2_live/brake_results/checks.csv)　/　[All versions](research/v2_live/brake_results/scores.csv)　/　[Speed and error traces](research/v2_live/brake_results/traces.csv)
 
-Dataset provenance and non-equivalence notes for I-24 MOTION and the individual TGSIM products are in [DATASET_PROVENANCE_NOTES.md](DATASET_PROVENANCE_NOTES.md). Exact local source-file hashes and extraction counts are still required.
+## 02　/　Real traffic
 
+The road configuration starts from the V2 Plus 2 highway predictor. Its extra rule tests whether a vehicle ahead is slowing while the gap closes. Each candidate shares the recording and seven consecutive timestamps with the target vehicle.
 
-TGSIM's published source-field semantics and the conservative canonical feature mapping are documented in [TGSIM_FEATURE_SEMANTICS_AUDIT.md](TGSIM_FEATURE_SEMANTICS_AUDIT.md). Regenerate the local mapping with `python scripts/generate_feature_mapping.py`; the output is intentionally written under the ignored data/manifests directory and is not itself evidence of source-file validation.
+| TGSIM dataset | Windows | Traffic rule off | Traffic rule on | Forecasts changed |
+| :-- | --: | --: | --: | --: |
+| I-294 | 547 | 1.619 m | 1.619 m | 0 |
+| I-90/I-94 | 8,132 | 1.580 m | **1.538 m** | 222 |
 
+On I-90/I-94 the rule helped 204 of the 222 forecasts it changed. On I-294 the rule never activated. These are filtered highway tracks from five recordings, so the findings need replication on other roads.
 
-### Auditing a locally downloaded TGSIM source file
+[Highway comparison](research/v2_live/brake_results/road.csv)　/　[Paired errors](research/v2_live/brake_results/pairs.csv)　/　[Dataset audit](TGSIM_FEATURE_SEMANTICS_AUDIT.md)
 
-The source auditor is intentionally local-file based; it does not download restricted or large datasets automatically. Example:
+## 03　/　Run it locally
 
-```bash
-python scripts/audit_tgsim_source_data.py --dataset TGSIM_I294_L2 --csv data/raw/TGSIM_I294_L2/I294_L2_final.csv --output reports/i294_source_audit.json
-python scripts/audit_tgsim_source_data.py --dataset TGSIM_I90_I94_MOVING --csv data/raw/TGSIM_I90_I94_MOVING/I90_94_moving_final.csv --output reports/i90_moving_source_audit.json
-python scripts/audit_tgsim_source_data.py --dataset TGSIM_FOGGY_BOTTOM --csv "data/raw/TGSIM_FOGGY_BOTTOM/TGSIM-Foggy-Bottom-Data.csv" --output reports/foggy_bottom_source_audit.json
-```
+From the repository root, use Python with NumPy, pandas and matplotlib to run the tests and rebuild the graphs from the published measurements.
 
-It accepts only explicit published hyphenated or documented normalized underscore aliases, rejects ambiguous headers, hashes the exact input file, and blocks recording/session-level lineage when no recording/run identifier is present. It does not prove feature parity or transform image/reference coordinates.
+~~~bash
+python -m unittest discover -s research/v2_live
+python research/v2_live/evidence.py research/v2_live/brake_results
+python research/v2_live/telemetry.py research/v2_live/brake_results
+~~~
 
+For fresh simulation or training, follow the [environment and data instructions](research/v2_live/UNEXPECTED.md). Raw recordings and local checkpoints are separate from the repository.
 
-### Exact-cadence trajectory windows
+## 04　/　Experiment archive
 
-The TGSIM training/benchmark extractors now split each track at duplicate, out-of-order, non-finite, or non-10-Hz timestamp intervals (nominal 0.1 s, tolerance ±0.025 s). Windows are generated only within continuous segments; a history/target pair cannot cross a time gap. This deliberately rejects the prior permissive rule that allowed gaps up to 0.25 s while still differentiating at 0.1 s.
+| Version | Research question | Evidence |
+| :-- | :-- | :-- |
+| V2 Plus | Can residual predictions improve on constant velocity? | [Paired trials](research/v2_live/results/CARLA.pdf) |
+| V2 Plus 2 | Does the result transfer between maps and roads? | [Cross-domain tests](research/v2_live/multimap/comparison.pdf) |
+| V2 Plus 3 | What changes during hard braking? | [Traffic experiments](research/v2_live/traffic_results/traffic.pdf) |
+| V2 Plus 4 | When does a nearby car help? | [Interaction study](research/v2_live/interaction_results/interactions.pdf) |
+| V2 Plus 5 | How quickly can the forecast respond? | [Unexpected braking](research/v2_live/brake_results/evaluation.pdf) |
 
+The V1 reference uses the I-294 ridge reconstruction. The original I-24 checkpoint was unavailable. Compare versions within each experiment because conditions change across reports. These experiments measure prediction error, not driving safety.
 
-The statistical uncertainty protocol and the limitation of trajectory- versus session-level inference are documented in [CLUSTERED_STATISTICAL_PROTOCOL.md](CLUSTERED_STATISTICAL_PROTOCOL.md). Historical bootstrap confidence intervals in the research report are provisional until regenerated from the corrected script on the exact source datasets.
-
-
-### Supplementary figures: no synthetic empirical claims
-
-The previous supplementary-figure script used hardcoded dataset speeds/counts, random-normal feature values, and a hand-entered correlation matrix. It has been replaced with a provenance-gated generator. Use `--diagram-only` for a method schematic; empirical plots require audited dataset-summary and single-domain canonical feature-sample CSVs linked by SHA-256. See [FIGURE_DATA_PROVENANCE_AUDIT.md](FIGURE_DATA_PROVENANCE_AUDIT.md).
+[Paper readiness](PAPER_READINESS_AUDIT.md)　·　[Statistical protocol](CLUSTERED_STATISTICAL_PROTOCOL.md)　·　[Original setup and audits](PROJECT_GUIDE.md)　·　[MIT license](LICENSE)
