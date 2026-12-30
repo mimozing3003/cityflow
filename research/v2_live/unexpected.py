@@ -14,8 +14,8 @@ def plan():
 PLAN=plan()
 
 
-def run(seed,out,weights):
-    town,index,trigger,kind = PLAN[seed-5801]
+def run(seed,out,weights,scenario=None,predictor=predict,source='surprise.py'):
+    town,index,trigger,kind = scenario or PLAN[seed-5801]
     assert not (out/f'{seed}.npz').exists()
     client = carla.Client('127.0.0.1',2250)
     client.set_timeout(120)
@@ -97,12 +97,12 @@ def run(seed,out,weights):
             pose.append([locs[0].x,locs[0].y])
             traffic.append([[l.x,l.y,l.z] for l in locs[1:]])
             if 29<=i<=419:
-                paths,state = predict(np.array(pose[-120:]),np.array(traffic[-7:]),*weights)
+                paths,state = predictor(np.array(pose[-120:]),np.array(traffic[-7:]),*weights)
                 pred.append(paths[:,0])
                 flags.append(state)
         np.savez_compressed(out/f'{seed}.npz',pose=pose,traffic=traffic,frames=frames,
             seconds=seconds,predictions=pred,flags=flags,kind=kind,seed=seed,town=road.name,spawn=index,
-            trigger=trigger or -1,brake=brake,version=version,model=digest(Path(__file__).with_name('surprise.py')))
+            trigger=trigger or -1,brake=brake,version=version,model=digest(Path(__file__).with_name(source)))
         print(seed,town,brake,len(pred),flush=True)
     finally:
         for a in actors:

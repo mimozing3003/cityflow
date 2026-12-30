@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**[Read the experiment](research/v2_live/brake_results/evaluation.pdf)　·　[Explore the model](research/v2_live/surprise.py)　·　[Reproduce the runs](research/v2_live/UNEXPECTED.md)　·　[Project guide](PROJECT_GUIDE.md)**
+**[Latest report](research/v2_live/recovery_results/recovery.pdf)　·　[Explore the model](research/v2_live/balanced.py)　·　[Reproduce the runs](research/v2_live/BALANCED.md)　·　[Project guide](PROJECT_GUIDE.md)**
 
 </div>
 
@@ -14,7 +14,22 @@ The orange line above is the lead car in CARLA run 5803. The cyan line is the fo
 
 TrajPilot predicts 30 future positions from observed motion. A separate evaluation compares those positions with the path the car actually took. The forecast cannot see the brake command. Autopilot and scripted inputs drive the vehicles.
 
-## 01　/　Unexpected braking
+## Latest　/　V2 Plus 6
+
+**16 fresh runs**　·　**4 maps**　·　**6,256 forecasts**　·　**26,873 highway windows**
+
+| CARLA endpoint error (m) | V2 Plus 4 | V2 Plus 5 | V2 Plus 6 |
+| :-- | --: | --: | --: |
+| All forecasts | 3.310 | 3.406 | **2.537** |
+| First 0.5 s of braking | 13.273 | 10.739 | **9.648** |
+| First 3 s of braking | 5.450 | 5.021 | **4.840** |
+| First 3 s after release | 7.114 | 7.078 | **5.397** |
+
+Seven ego brake events qualified. Some routes repeat training histories. On Town02, absent from forest training, mean endpoint error fell from 3.208 m with V2 Plus 4 to 2.901 m. Recovery worsened in two events versus V2 Plus 4. The road update improved on V2 Plus 5 for I-90/I-94 and I-24 GPS but lost 0.004 m on I-294.
+
+[Five-page report](research/v2_live/recovery_results/recovery.pdf)　/　[Run scores](research/v2_live/recovery_results/scores.csv)　/　[Road scores](research/v2_live/recovery_results/highways.csv)　/　[Reproduce](research/v2_live/BALANCED.md)
+
+## 01　/　Earlier V2 Plus 5 braking trial
 
 **12 live runs**　·　**3 CARLA maps**　·　**15 surrounding cars per run**　·　**4,692 forecasts**
 
@@ -26,11 +41,11 @@ TrajPilot predicts 30 future positions from observed motion. A separate evaluati
 | After release | **8.182 m** | 8.391 m | 2.6% higher |
 | All forecasts | **3.561 m** | 3.627 m | 1.8% higher |
 
-**V2 Plus 4 remains the better general simulator baseline.** The experimental V2 Plus 5 limits projected travel at high speed and reacts to sharp speed drops. It improved the first half-second across five braking events. One Town03 run explains most of the gain before braking. A shorter forecast does not establish that the model predicted the driver's intent.
+**V2 Plus 4 led the earlier 12-run trial.** The experimental V2 Plus 5 limits projected travel at high speed and reacts to sharp speed drops. It improved the first half-second across five braking events. One Town03 run explains most of the gain before braking. A shorter forecast does not establish that the model predicted the driver's intent.
 
 [Run ledger](research/v2_live/brake_results/checks.csv)　/　[All versions](research/v2_live/brake_results/scores.csv)　/　[Speed and error traces](research/v2_live/brake_results/traces.csv)
 
-## 02　/　Real traffic
+## 02　/　V2 Plus 5 in real traffic
 
 The road configuration starts from the V2 Plus 2 highway predictor. Its extra rule tests whether a vehicle ahead is slowing while the gap closes. Each candidate shares the recording and seven consecutive timestamps with the target vehicle.
 
@@ -49,11 +64,12 @@ From the repository root, use Python with NumPy, pandas and matplotlib to run th
 
 ~~~bash
 python -m unittest discover -s research/v2_live
+python research/v2_live/balanced_report.py research/v2_live/recovery_results
 python research/v2_live/evidence.py research/v2_live/brake_results
 python research/v2_live/telemetry.py research/v2_live/brake_results
 ~~~
 
-For fresh simulation or training, follow the [environment and data instructions](research/v2_live/UNEXPECTED.md). Raw recordings and local checkpoints are separate from the repository.
+For fresh simulation or training, follow the [environment and data instructions](research/v2_live/BALANCED.md). Raw recordings and local checkpoints are separate from the repository.
 
 ## 04　/　Experiment archive
 
